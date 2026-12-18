@@ -1,0 +1,84 @@
+[
+  {
+    "id": "q01",
+    "question": "Which drugs interact with Lumarin?",
+    "hops": 1,
+    "expected_entities": [
+      "zorvexamide"
+    ]
+  },
+  {
+    "id": "q02",
+    "question": "Which drugs interact with Maridol?",
+    "hops": 1,
+    "expected_entities": [
+      "quennixate"
+    ]
+  },
+  {
+    "id": "q03",
+    "question": "Which drugs interact with Quennix?",
+    "hops": 1,
+    "expected_entities": [
+      "maridolone"
+    ]
+  },
+  {
+    "id": "q04",
+    "question": "Which drugs interact with Veltora?",
+    "hops": 1,
+    "expected_entities": [
+      "zorvexamide"
+    ]
+  },
+  {
+    "id": "q05",
+    "question": "Which drugs interact with Zorvex?",
+    "hops": 1,
+    "expected_entities": [
+      "lumarinol",
+      "veltoracin"
+    ]
+  },
+  {
+    "id": "q06",
+    "question": "In which conditions is Zorvex contraindicated?",
+    "hops": 1,
+    "expected_entities": [
+      "icd10:n18"
+    ]
+  },
+  {
+    "id": "q07",
+    "question": "In which conditions is Lumarin contraindicated?",
+    "hops": 1,
+    "expected_entities": [
+      "icd10:k74"
+    ]
+  },
+  {
+    "id": "q08",
+    "question": "In which conditions is Quennix contraindicated?",
+    "hops": 1,
+    "expected_entities": [
+      "icd10:k74"
+    ]
+  },
+  {
+    "id": "q09",
+    "question": "In which conditions is Brelvan contraindicated?",
+    "hops": 1,
+    "expected_entities": [
+      "icd10:i49"
+    ]
+  },
+  {
+    "id": "q10",
+    "question": "Does any drug that interacts with Zorvex require prior authorization, and under which rule?",
+    "hops": 2,
+    "expected_entities": [
+      "prior authorization rule pa-101",
+      "prior authorization rule pa-202"
+    ]
+  }
+]

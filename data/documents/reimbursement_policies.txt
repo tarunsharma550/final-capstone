@@ -1,0 +1,8 @@
+# Reimbursement Policies (synthetic)
+
+## Coverage Rules
+Lumarin requires Prior Authorization Rule PA-101.
+Veltora requires Prior Authorization Rule PA-202.
+Brelvan requires Prior Authorization Rule PA-202.
+Maridol is covered under Formulary Tier Policy FT-3.
+Clinical staff should follow local protocol and document all decisions.

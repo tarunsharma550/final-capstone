@@ -1,0 +1,14 @@
+# Condition Coding (synthetic)
+
+## Renal Impairment
+Renal Impairment is coded as ICD-10 N18.
+Clinical staff should follow local protocol and document all decisions.
+
+## Hepatic Fibrosis
+Hepatic Fibrosis is coded as ICD-10 K74.
+Clinical staff should follow local protocol and document all decisions.
+
+## Cardiac Arrhythmia
+Cardiac Arrhythmia is coded as ICD-10 I49.
+Clinical staff should follow local protocol and document all decisions.
+

@@ -1,0 +1,39 @@
+# Drug Monographs (synthetic)
+
+## Zorvex
+Zorvex is the brand name of zorvexamide.
+Zorvex interacts with Lumarin.
+Zorvex is contraindicated in Renal Impairment.
+Zorvex inhibits CYP9Z1.
+Clinical staff should follow local protocol and document all decisions.
+
+## Lumarin
+Lumarin is the brand name of lumarinol.
+Lumarin is contraindicated in Hepatic Fibrosis.
+Clinical staff should follow local protocol and document all decisions.
+
+## Veltora
+Veltora is the brand name of veltoracin.
+Veltora interacts with Zorvex.
+Clinical staff should follow local protocol and document all decisions.
+
+## Quennix
+Quennix is the brand name of quennixate.
+Quennix is contraindicated in Hepatic Fibrosis.
+Quennix inhibits CYP9Z1.
+Clinical staff should follow local protocol and document all decisions.
+
+## Maridol
+Maridol is the brand name of maridolone.
+Maridol interacts with Quennix.
+Clinical staff should follow local protocol and document all decisions.
+
+## Brelvan
+Brelvan is the brand name of brelvanib.
+Brelvan is contraindicated in Cardiac Arrhythmia.
+Clinical staff should follow local protocol and document all decisions.
+
+## Interaction Matrix
+Zorvex interacts with Lumarin.
+Veltora interacts with Zorvex.
+Maridol interacts with Quennix.
