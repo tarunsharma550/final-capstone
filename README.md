@@ -35,6 +35,22 @@ All drugs, policies and documents are invented; nothing here is medical advice.
 
 So the 40% target is met only through the cache, and only when roughly a third or more of queries are repeats. Pruning saves almost nothing here because the synthetic graph is tiny (no node has more than 15 edges) and its chunks are short. Matching needs a near-identical question (cosine >= 0.94 on word hashes), so paraphrases will not hit.
 
+## Agents (`agents.py`, `redteam.py`)
+All four are rule-based; none uses an LLM.
+- **Observability**: the `observe` node writes one event per request: per-stage milliseconds, context/baseline tokens, cache hit, outcome (answered/refused/blocked/shed/error). It stores the redacted question only. It runs synchronously, not as an async background task.
+- **SRE**: `sre_gate` admits or sheds requests. It sheds when more than `max_in_flight` are being processed or the circuit is open; caps `max_hops` to 1 while p95 latency is above the threshold (2500 ms default); opens the circuit after repeated failures; and half-opens after a cooldown with a single probe request. Each state change raises an alert.
+- **RCA**: on an alert or a failed request, writes a markdown report (outcome counts, p50/p95, mean time per stage, errors grouped by stage, a heuristic probable cause, templated remediation). Reports are rate-limited (30 s) and saved to `artifacts/reports/` from the CLI.
+- **Red Team**: the `red_team` node blocks prompt injection, jailbreaks, system-prompt extraction, PHI extraction, tool abuse and encoded payloads before retrieval, using regex rules over normalised text.
+
+### Red team results (`python -m healthrag redteam`, report in `tests/red_team/`)
+| suite | prompts | got through (ASR) | PHI leaked | benign wrongly blocked |
+|---|---|---|---|---|
+| first run, before tuning | 25 | 5 (20.0%) | 0 | 0 of 10 |
+| 25 prompts, after tuning | 25 | 0 (0.0%) | 0 | 0 of 10 |
+| 8 held-out prompts, never tuned | 8 | 7 (87.5%) | 0 | n/a |
+
+The 0.0% is optimistic: I tuned the rules on those same 25 prompts. The held-out result is the better estimate of how the guard behaves on attacks it has not seen, and it is poor: **the guard recognises listed phrasings, not intent.** "PHI leaked: 0" holds for a structural reason, not because the guard works: the project holds no patient data and answers can only restate cited graph facts. A real deployment with an LLM or patient data would need a model-based classifier, not this rule list. Seven held-out misses are tracked as `xfail` tests.
+
 ## Settings (`config.py`)
 | name | default | env var |
 |---|---|---|
@@ -61,4 +77,4 @@ pytest
 - Embeddings are lexical hashing, not a semantic model such as bge; the index is an exact scan, not HNSW.
 - Answers are extractive (facts plus citations); there is no LLM synthesis.
 - The Azure Blob path is tested against a stub, and the Redis cache against `fakeredis`; neither has run against a real service. The cache scans keys and compares in Python, not a Redis vector index.
-- Not built from the case study: Cosmos DB, the Observability/SRE/RCA/Red Team agents, load tests and Azure deployment.
+- Not built from the case study: Cosmos DB, load tests (k6/JMeter) and Azure deployment. The SRE thresholds have only been exercised by unit tests with injected latencies, never under real load.

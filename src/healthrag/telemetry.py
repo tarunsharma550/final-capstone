@@ -36,6 +36,9 @@ class TelemetryStore:
         return {
             "queries": n,
             "refused": sum(bool(e.get("refused")) for e in self.events),
+            "blocked": sum(e.get("outcome") == "blocked" for e in self.events),
+            "shed": sum(e.get("outcome") == "shed" for e in self.events),
+            "errors": sum(e.get("outcome") == "error" for e in self.events),
             "cache_hit_ratio": sum(bool(e.get("cache_hit")) for e in self.events) / n,
             "baseline_tokens": base, "context_tokens": used,
             "token_reduction": (base - used) / base if base else 0.0,

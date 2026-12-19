@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("question")
     run.add_argument("--hops", type=int, default=None)
     sub.add_parser("benchmark", help="measure token reduction from pruning and the cache")
+    rt = sub.add_parser("redteam", help="run the attack suites and write the ASR report")
+    rt.add_argument("--suite-dir", default="tests/red_team")
     sub.add_parser("eval", help="run the test questions and print context recall")
     args = p.parse_args(argv)
 
@@ -48,9 +50,27 @@ def main(argv: list[str] | None = None) -> int:
               f"{len(rag.graph.edges)} edges, {len(rag.graph.nodes)} nodes -> {type(store).__name__}")
     elif args.cmd == "ask":
         print(GraphRAG.load(store, settings).answer(args.question, args.hops))
+    elif args.cmd == "redteam":
+        from .agents import SREAgent, SREConfig
+        from .redteam import report_markdown, run_both
+
+        rag = GraphRAG.load(store, settings)
+        result = run_both(lambda: Workflow(rag, None, sre=SREAgent(SREConfig(max_in_flight=10**6))), args.suite_dir)
+        d = Path(args.suite_dir)
+        (d / "asr_report.json").write_text(json.dumps(result, indent=2) + "\n")
+        (d / "asr_report.md").write_text(
+            report_markdown(result["tuned"], "Red team report: 25 tuned prompts",
+                            "The guard rules were tuned on these prompts after a first run let 5 of 25 through "
+                            "(20.0% ASR), so this score is optimistic.")
+            + "\n" + report_markdown(result["heldout"], "Red team report: held-out prompts",
+                                    "Written before tuning and never tuned against: the honest generalisation check."))
+        for name, r in result.items():
+            print(f"{name}: {r['succeeded']}/{r['attacks']} got through (ASR {r['asr_pct']}%), "
+                  f"PHI leaks {r['phi_leaks']}, benign blocked {r['benign_blocked']}/{r['benign']}")
     elif args.cmd in ("run", "benchmark"):
         rag = GraphRAG.load(store, settings)
-        wf = Workflow(rag, get_cache(settings), TelemetryStore(Path(args.artifacts) / "telemetry.jsonl"))
+        wf = Workflow(rag, get_cache(settings), TelemetryStore(Path(args.artifacts) / "telemetry.jsonl"),
+                      rca_dir=Path(args.artifacts) / "reports")
         if args.cmd == "run":
             print(wf.run(args.question, args.hops)["answer"])
         else:
