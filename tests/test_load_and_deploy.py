@@ -67,13 +67,12 @@ def test_jmeter_plan_runs_against_a_live_server(tmp_path, rag):
     while not server.started:
         time.sleep(0.05)
     try:
-        subprocess.run([os.environ["JMETER_BIN"], "-n", "-t", "jmeter_plan.jmx", "-l", str(tmp_path / "r.jtl"),
+        subprocess.run([os.environ["JMETER_BIN"], "-n", "-t", "jmeter_plan.jmx", "-l", str(tmp_path / "r.jtl"), "-j", str(tmp_path / "jmeter.log"),
                         f"-Jport={port}", "-Jsustained_threads=3", "-Jsustained_seconds=4",
                         "-Jendurance_threads=1", "-Jendurance_seconds=4", "-Jramp_seconds=1", "-Jrpm=600"],
                        cwd=LOAD, check=True, capture_output=True)
     finally:
         server.should_exit = True; t.join(5)
-    sys_path = str(LOAD)
     import importlib.util
     spec = importlib.util.spec_from_file_location("summarize_jtl", LOAD / "summarize_jtl.py")
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)

@@ -232,13 +232,14 @@ class RCAAgent:
 
     @staticmethod
     def _stage_table(events: list[dict]) -> tuple[list[str], str | None]:
+        timed = [e for e in events if e.get("stage_ms")]  # failed requests have no timings
         totals: Counter = Counter()
-        for e in events:
-            totals.update(e.get("stage_ms", {}))
-        if not totals or not events:
+        for e in timed:
+            totals.update(e["stage_ms"])
+        if not totals:
             return ["_no stage timings_"], None
         rows = ["| stage | mean ms |", "|---|---|"]
-        rows += [f"| {s} | {t / len(events):.2f} |" for s, t in totals.most_common()]
+        rows += [f"| {s} | {t / len(timed):.2f} |" for s, t in totals.most_common()]
         top, top_ms = totals.most_common(1)[0]
         share = top_ms / sum(totals.values())
-        return rows, f"Stage `{top}` takes {share:.0%} of request time ({top_ms / len(events):.2f} ms on average)."
+        return rows, f"Stage `{top}` takes {share:.0%} of request time ({top_ms / len(timed):.2f} ms on average)."

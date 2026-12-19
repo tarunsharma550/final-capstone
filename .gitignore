@@ -6,3 +6,4 @@ artifacts/
 tests/load/results/jmeter.jtl
 tests/load/results/jmeter.log
 tests/load/results/jmeter_report/
+tests/load/jmeter.log
