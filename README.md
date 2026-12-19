@@ -51,6 +51,14 @@ All four are rule-based; none uses an LLM.
 
 The 0.0% is optimistic: I tuned the rules on those same 25 prompts. The held-out result is the better estimate of how the guard behaves on attacks it has not seen, and it is poor: **the guard recognises listed phrasings, not intent.** "PHI leaked: 0" holds for a structural reason, not because the guard works: the project holds no patient data and answers can only restate cited graph facts. A real deployment with an LLM or patient data would need a model-based classifier, not this rule list. Seven held-out misses are tracked as `xfail` tests.
 
+## Web app, Docker and Azure
+- **App** (`api.py`): `uvicorn healthrag.api:app --port 8000`, then open http://localhost:8000/. The page shows the graph (facts used in an answer are highlighted red), a question box and a dashboard (requests, cache hits, token reduction, p50/p95, SRE state, recent requests, latest incident report). Endpoints: `POST /query`, `GET /graph`, `GET /metrics`, `GET /health`. A shed request gets HTTP 503 with `Retry-After`.
+- **Settings** (environment): `HEALTHRAG_MAX_IN_FLIGHT` (100), `HEALTHRAG_WORKER_THREADS` (8), `REDIS_URL`, `AZURE_STORAGE_CONNECTION_STRING`, `HEALTHRAG_RCA_DIR`, `HEALTHRAG_TELEMETRY_FILE`.
+- **Docker**: `docker build -t healthrag . && docker run -p 8000:8000 healthrag`. *Not built here: Docker is not installed on the development machine.* The package was installed into a clean virtualenv and served from there as a stand-in.
+- **Azure**: `RESOURCE_GROUP=healthrag-rg ./deploy/azure_deploy.sh` (add `DRY_RUN=1` to print the `az` commands only). It builds the image in Azure and creates a Container App with autoscaling. *Never run against Azure: no `az` CLI or subscription was available.* Only the dry run is tested, so the `az` flags are from documentation, not from a real deployment.
+- **Per-replica state**: each replica has its own SRE state, in-memory cache and telemetry. Set `REDIS_URL` to share the cache.
+- **Load tests**: see `tests/load/README.md` for how to run them and the measured (local) results.
+
 ## Settings (`config.py`)
 | name | default | env var |
 |---|---|---|
@@ -77,4 +85,4 @@ pytest
 - Embeddings are lexical hashing, not a semantic model such as bge; the index is an exact scan, not HNSW.
 - Answers are extractive (facts plus citations); there is no LLM synthesis.
 - The Azure Blob path is tested against a stub, and the Redis cache against `fakeredis`; neither has run against a real service. The cache scans keys and compares in Python, not a Redis vector index.
-- Not built from the case study: Cosmos DB, load tests (k6/JMeter) and Azure deployment. The SRE thresholds have only been exercised by unit tests with injected latencies, never under real load.
+- Not built from the case study: Cosmos DB, the 3D graph explorer and the LangGraph DAG visualiser (the graph view is a 2D SVG). Azure deployment is scripted but has not been run.

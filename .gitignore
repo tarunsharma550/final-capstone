@@ -3,3 +3,6 @@ __pycache__/
 *.egg-info/
 artifacts/
 .venv/
+tests/load/results/jmeter.jtl
+tests/load/results/jmeter.log
+tests/load/results/jmeter_report/

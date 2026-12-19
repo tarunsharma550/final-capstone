@@ -31,6 +31,17 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))  # vectors are L2-normalised
 
 
+def sparse(vec: list[float]) -> dict[int, float]:
+    """Hashed vectors have few non-zero entries; comparing only those is much faster."""
+    return {i: v for i, v in enumerate(vec) if v}
+
+
+def cosine_sparse(a: dict[int, float], b: dict[int, float]) -> float:
+    if len(a) > len(b):
+        a, b = b, a
+    return sum(v * b.get(i, 0.0) for i, v in a.items())
+
+
 class VectorIndex:
     def __init__(self) -> None:
         self._ids: list[str] = []

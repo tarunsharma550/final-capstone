@@ -215,24 +215,45 @@ class Workflow:
         return ("error" if out.get("error") else "shed" if out.get("shed") else "blocked"
                 if out.get("blocked") else "refused" if out.get("refusal") else "answered")
 
-    def run(self, question: str, max_hops: int | None = None) -> dict[str, Any]:
+    def run(self, question: str, max_hops: int | None = None, decision=None,
+            started: float | None = None) -> dict[str, Any]:
+        """Answer one question.
+
+        By default the SRE admission decision is made here. A server can instead call
+        sre.admit() as soon as a request arrives (so queued requests count as in flight),
+        pass the decision in, and release the slot itself. `started` is a perf_counter()
+        timestamp from arrival, so queueing time is included in the latency SRE sees.
+        """
         hops = max_hops or self.rag.settings.max_hops
         if not 1 <= hops <= 3:
             raise ValueError("max_hops must be between 1 and 3")
-        decision = self.sre.admit()
-        start = time.perf_counter()
+        owns_slot = decision is None
+        decision = decision or self.sre.admit()
+        start = started if started is not None else time.perf_counter()
         init: State = {"question": question, "max_hops": hops, "sre_state": decision.state,
                        "hop_cap": decision.hop_cap, "shed": None if decision.allow else decision.reason}
         try:
-            out = dict(self.graph.invoke(init))
-        except Exception as exc:
-            out = self._failed(question, init, exc)
+            if not decision.allow:
+                out = self._shed(question, init)  # cheap path: no graph run for rejected traffic
+            else:
+                try:
+                    out = dict(self.graph.invoke(init))
+                except Exception as exc:
+                    out = self._failed(question, init, exc)
         finally:
-            if decision.allow:
+            if owns_slot and decision.allow:
                 self.sre.release()
         out["latency_ms"] = (time.perf_counter() - start) * 1000
         out["outcome"] = self._outcome(out)
         self._after(out)
+        return out
+
+    def _shed(self, question: str, init: State) -> dict:
+        redacted, found = redact(question)
+        out = {**init, "redacted": redacted, "phi_found": found, "answer": SHED_MESSAGE, "lines": [],
+               "dropped": [], "context_tokens": 0, "baseline_tokens": 0, "refusal": None,
+               "blocked": None, "cache_hit": False, "stage_ms": {}}
+        self.observability.observe(out)
         return out
 
     def _failed(self, question: str, init: State, exc: Exception) -> dict:

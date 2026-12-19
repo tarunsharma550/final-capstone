@@ -1,3 +1,5 @@
+import pytest
+
 from healthrag.extraction import Triple
 from healthrag.graph import PropertyGraph
 from healthrag.index import VectorIndex, cosine, embed
@@ -63,3 +65,37 @@ def test_cache_hit_on_identical_miss_on_different_entity():
     assert c.get("Which drugs interact with Zorvex?") == "zorvex-result"
     assert c.get("Which drugs interact with Lumarin?") is None  # near-identical wording, different drug
     assert (c.hits, c.misses) == (1, 1)
+
+
+def test_cache_is_bounded_and_evicts_least_recently_used():
+    c = SemanticCache(0.94, max_entries=3)
+    for q in ("alpha one", "beta two", "gamma three"):
+        c.put(q, q)
+    assert c.get("alpha one") == "alpha one"  # touch: alpha is now the most recent
+    c.put("delta four", "delta four")  # evicts beta, the least recently used
+    assert len(c) == 3
+    assert c.get("beta two") is None and c.get("alpha one") == "alpha one"
+
+
+def test_cache_survives_concurrent_use():
+    import threading
+    c = SemanticCache(0.94, max_entries=50)
+    errors = []
+
+    def worker(n):
+        try:
+            for i in range(200):
+                c.put(f"query {n} {i}", i)
+                c.get(f"query {n} {i - 1}")
+        except Exception as exc:  # e.g. "dictionary changed size during iteration"
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(n,)) for n in range(8)]
+    [t.start() for t in threads]; [t.join() for t in threads]
+    assert errors == [] and len(c) <= 50
+
+
+def test_sparse_cosine_matches_dense():
+    from healthrag.index import cosine_sparse, sparse
+    a, b = embed("which drugs interact with zorvex"), embed("which drugs interact with lumarin")
+    assert cosine_sparse(sparse(a), sparse(b)) == pytest.approx(cosine(a, b))

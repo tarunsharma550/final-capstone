@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Healthcare Graph RAG</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b2430; --mute:#667085; --line:#d9dee5; --accent:#c8102e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 20px; background:#111a2b; color:#fff; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header small { color:#9fb0c8; }
+  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap:16px; padding:16px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin:0 0 10px; }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  select, button { padding:8px 12px; border-radius:6px; border:1px solid var(--line); font:inherit; background:#fff; }
+  button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #answer { white-space:pre-wrap; margin-top:10px; padding:10px; background:#f1f3f6; border-radius:6px; min-height:40px; font-size:13px; }
+  #answer.warn { background:#fff4e5; }
+  #meta { color:var(--mute); font-size:12px; margin-top:6px; }
+  svg { width:100%; height:430px; background:#fbfcfd; border:1px solid var(--line); border-radius:6px; margin-top:10px; }
+  .edge { stroke:#b8c0cc; stroke-width:1.2; }
+  .edge.hit { stroke:var(--accent); stroke-width:3; }
+  .elabel { font-size:8px; fill:#8a94a3; text-anchor:middle; }
+  .node text { font-size:10px; text-anchor:middle; fill:var(--ink); pointer-events:none; }
+  .node circle { stroke:#fff; stroke-width:2; }
+  .node.hit circle { stroke:var(--accent); stroke-width:3; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--mute); margin-top:8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+  .tiles { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; }
+  .tile { border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .tile b { display:block; font-size:20px; }
+  .tile span { color:var(--mute); font-size:11px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; color:#fff; font-size:12px; }
+  .normal { background:#2e9e5b; } .degraded { background:#d98a00; } .open { background:#c8102e; } .half_open { background:#7a5cff; }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px; }
+  pre { white-space:pre-wrap; font-size:11px; background:#f1f3f6; padding:8px; border-radius:6px; max-height:220px; overflow:auto; }
+</style>
+</head>
+<body>
+<header><h1>Healthcare Graph RAG <small>(synthetic data, not medical advice)</small></h1><small id="stamp"></small></header>
+<main>
+  <section>
+    <h2>Ask</h2>
+    <form id="form">
+      <input type="text" id="q" maxlength="1000" value="Which drugs interact with Zorvex?" aria-label="Question">
+      <select id="hops" aria-label="Max hops"><option value="">default hops</option><option>1</option><option>2</option><option>3</option></select>
+      <button id="go">Ask</button>
+    </form>
+    <div id="answer">Ask a question; the facts used are highlighted in the graph.</div>
+    <div id="meta"></div>
+    <h2 style="margin-top:14px">Knowledge graph</h2>
+    <svg id="graph" viewBox="0 0 800 430" role="img" aria-label="Knowledge graph"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section>
+    <h2>Dashboard</h2>
+    <div class="tiles" id="tiles"></div>
+    <h2 style="margin-top:14px">SRE</h2>
+    <div id="sre"></div>
+    <h2 style="margin-top:14px">Recent requests</h2>
+    <table><thead><tr><th>outcome</th><th>ms</th><th>cache</th><th>tokens</th><th>question</th></tr></thead><tbody id="recent"></tbody></table>
+    <h2 style="margin-top:14px">Latest incident report</h2>
+    <pre id="rca">No incidents.</pre>
+  </section>
+</main>
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const COLORS = { drug:"#2f6fdb", condition:"#c8102e", enzyme:"#8a5cf5", policy:"#2e9e5b" };
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, text) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const short = label => label.split(" (")[0];
+
+// ---- graph: tiny force layout, computed once ----
+let nodeEls = {}, edgeEls = {}, edgeEnds = {};
+async function drawGraph() {
+  const g = await (await fetch("/graph")).json();
+  const W = 800, H = 430;
+  const pos = {};
+  g.nodes.forEach((n, i) => {
+    const a = (2 * Math.PI * i) / g.nodes.length;
+    pos[n.id] = { x: W/2 + 150*Math.cos(a), y: H/2 + 150*Math.sin(a), vx:0, vy:0 };
+  });
+  for (let step = 0; step < 400; step++) {
+    const ids = Object.keys(pos);
+    for (const a of ids) for (const b of ids) {
+      if (a === b) continue;
+      let dx = pos[a].x - pos[b].x, dy = pos[a].y - pos[b].y, d2 = dx*dx + dy*dy + 0.01, d = Math.sqrt(d2);
+      const f = 14000 / d2; pos[a].vx += f*dx/d; pos[a].vy += f*dy/d;
+    }
+    for (const e of g.edges) {
+      const s = pos[e.source], t = pos[e.target];
+      const dx = t.x - s.x, dy = t.y - s.y, d = Math.sqrt(dx*dx + dy*dy) + 0.01, f = (d - 160) * 0.02;
+      s.vx += f*dx/d; s.vy += f*dy/d; t.vx -= f*dx/d; t.vy -= f*dy/d;
+    }
+    for (const id of ids) {
+      const p = pos[id];
+      p.vx += (W/2 - p.x) * 0.002; p.vy += (H/2 - p.y) * 0.002;
+      p.x = Math.min(W-60, Math.max(60, p.x + p.vx*0.5)); p.y = Math.min(H-25, Math.max(30, p.y + p.vy*0.5));
+      p.vx *= 0.6; p.vy *= 0.6;
+    }
+  }
+  const svg = $("graph"); svg.replaceChildren();
+  for (const e of g.edges) {
+    const s = pos[e.source], t = pos[e.target];
+    const line = el("line", { class:"edge", x1:s.x, y1:s.y, x2:t.x, y2:t.y });
+    svg.append(line, el("text", { class:"elabel", x:(s.x+t.x)/2, y:(s.y+t.y)/2 - 3 }, e.relation.toLowerCase().replaceAll("_"," ")));
+    edgeEls[e.id] = line; edgeEnds[e.id] = [e.source, e.target];
+  }
+  for (const n of g.nodes) {
+    const p = pos[n.id], grp = el("g", { class:"node", transform:`translate(${p.x},${p.y})` });
+    const title = el("title", {}, n.label);
+    grp.append(title, el("circle", { r:9, fill:COLORS[n.kind] || "#888" }), el("text", { y:-14 }, short(n.label)));
+    svg.append(grp); nodeEls[n.id] = grp;
+  }
+  $("legend").replaceChildren(...Object.entries(COLORS).map(([k, c]) => {
+    const s = document.createElement("span"), i = document.createElement("i");
+    i.style.background = c; s.append(i, k); return s;
+  }));
+}
+function highlight(edgeIds) {
+  Object.values(edgeEls).forEach(e => e.classList.remove("hit"));
+  Object.values(nodeEls).forEach(n => n.classList.remove("hit"));
+  for (const id of edgeIds) {
+    if (edgeEls[id]) edgeEls[id].classList.add("hit");
+    (edgeEnds[id] || []).forEach(n => nodeEls[n] && nodeEls[n].classList.add("hit"));
+  }
+}
+
+// ---- ask ----
+$("form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("go").disabled = true;
+  try {
+    const body = { question: $("q").value };
+    if ($("hops").value) body.max_hops = Number($("hops").value);
+    const r = await fetch("/query", { method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok && !d.answer) throw new Error("HTTP " + r.status);
+    $("answer").textContent = d.answer;
+    $("answer").className = d.outcome === "answered" ? "" : "warn";
+    $("meta").textContent = `${d.outcome}${d.cache_hit ? " (cache hit)" : ""} · ${d.latency_ms} ms · ${d.context_tokens} context tokens (baseline ${d.baseline_tokens}) · hops ${d.max_hops} · SRE ${d.sre_state}`;
+    highlight(d.highlight || []);
+    refresh();
+  } catch (e) { $("answer").textContent = "Request failed: " + e.message; $("answer").className = "warn"; }
+  $("go").disabled = false;
+});
+
+// ---- dashboard ----
+function tile(value, label) {
+  const d = document.createElement("div"); d.className = "tile";
+  const b = document.createElement("b"); b.textContent = value;
+  const s = document.createElement("span"); s.textContent = label; d.append(b, s); return d;
+}
+async function refresh() {
+  try {
+    const m = await (await fetch("/metrics")).json(), s = m.summary;
+    $("tiles").replaceChildren(
+      tile(s.queries || 0, "requests"),
+      tile(((s.cache_hit_ratio || 0) * 100).toFixed(0) + "%", "cache hit ratio"),
+      tile(((s.token_reduction || 0) * 100).toFixed(0) + "%", "token reduction"),
+      tile(m.latency_ms.p50, "p50 ms (answered)"),
+      tile(m.latency_ms.p95, "p95 ms (answered)"),
+      tile(`${s.blocked || 0} / ${s.refused || 0} / ${s.shed || 0} / ${s.errors || 0}`, "blocked / refused / shed / errors"));
+    const sre = $("sre"); sre.replaceChildren();
+    const pill = document.createElement("span"); pill.className = "pill " + m.sre.state; pill.textContent = m.sre.state;
+    sre.append(pill, ` ${m.sre.in_flight} of ${m.sre.max_in_flight} in flight`);
+    for (const a of m.sre.alerts) { const d = document.createElement("div"); d.textContent = `${a.kind}: ${a.reason}`; sre.append(d); }
+    $("recent").replaceChildren(...m.recent.map(r => {
+      const tr = document.createElement("tr");
+      for (const v of [r.outcome, r.latency_ms, r.cache_hit ? "hit" : "", r.context_tokens, r.question]) {
+        const td = document.createElement("td"); td.textContent = v ?? ""; tr.append(td);
+      }
+      return tr;
+    }));
+    $("rca").textContent = m.rca_reports.length ? m.rca_reports[0].markdown : "No incidents.";
+    $("stamp").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) { $("stamp").textContent = "metrics unavailable"; }
+}
+const preset = new URLSearchParams(location.search).get("q");
+if (preset) $("q").value = preset;
+drawGraph().then(() => { refresh(); if (preset) $("form").requestSubmit(); }); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "requests": 1757,
+  "response_codes": {
+    "200": 1757
+  },
+  "by_thread_group": {
+    "Sustained": 1488,
+    "Endurance": 269
+  },
+  "answered_p95_ms": 57,
+  "answered_mean_ms": 23.3,
+  "real_error_rate_pct": 0.0,
+  "shed_pct": 0.0
+}

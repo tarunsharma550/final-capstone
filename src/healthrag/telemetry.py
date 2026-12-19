@@ -8,8 +8,10 @@ from pathlib import Path
 
 
 class TelemetryStore:
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(self, path: str | Path | None = None, max_events: int = 10_000) -> None:
+        """Keeps the newest max_events in memory (the JSONL file, if any, keeps everything)."""
         self.path = Path(path) if path else None
+        self.max_events = max_events
         self.events: list[dict] = []
         if self.path and self.path.exists():
             self.events = [json.loads(l) for l in self.path.read_text().splitlines() if l]
@@ -17,6 +19,8 @@ class TelemetryStore:
     def record(self, event: dict) -> dict:
         event = {"ts": time.time(), **event}
         self.events.append(event)
+        if len(self.events) > self.max_events:
+            del self.events[: len(self.events) - self.max_events]
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a") as f:

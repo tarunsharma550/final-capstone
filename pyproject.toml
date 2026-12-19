@@ -3,11 +3,11 @@ name = "healthrag"
 version = "0.1.0"
 description = "Healthcare Graph RAG demo on synthetic data"
 requires-python = ">=3.11"
-dependencies = ["langgraph", "langchain-core", "mcp>=2", "redis"]
+dependencies = ["langgraph", "langchain-core", "mcp>=2", "redis", "fastapi", "uvicorn"]
 
 [project.optional-dependencies]
 azure = ["azure-storage-blob"]
-dev = ["pytest", "fakeredis"]
+dev = ["pytest", "fakeredis", "httpx"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -15,6 +15,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+healthrag = ["static/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
