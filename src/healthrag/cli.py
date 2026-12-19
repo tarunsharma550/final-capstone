@@ -9,7 +9,11 @@ from pathlib import Path
 from .config import Settings
 from .datagen import load_documents, write_all
 from .evaluate import evaluate
+from .benchmark import measure_token_reduction
 from .pipeline import GraphRAG
+from .rediscache import get_cache
+from .telemetry import TelemetryStore
+from .workflow import Workflow
 from .storage import get_store
 
 
@@ -23,6 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     ask = sub.add_parser("ask", help="answer a question from the saved graph")
     ask.add_argument("question")
     ask.add_argument("--hops", type=int, default=None)
+    run = sub.add_parser("run", help="run the full workflow: redact, guard, retrieve, answer, verify")
+    run.add_argument("question")
+    run.add_argument("--hops", type=int, default=None)
+    sub.add_parser("benchmark", help="measure token reduction from pruning and the cache")
     sub.add_parser("eval", help="run the test questions and print context recall")
     args = p.parse_args(argv)
 
@@ -40,6 +48,14 @@ def main(argv: list[str] | None = None) -> int:
               f"{len(rag.graph.edges)} edges, {len(rag.graph.nodes)} nodes -> {type(store).__name__}")
     elif args.cmd == "ask":
         print(GraphRAG.load(store, settings).answer(args.question, args.hops))
+    elif args.cmd in ("run", "benchmark"):
+        rag = GraphRAG.load(store, settings)
+        wf = Workflow(rag, get_cache(settings), TelemetryStore(Path(args.artifacts) / "telemetry.jsonl"))
+        if args.cmd == "run":
+            print(wf.run(args.question, args.hops)["answer"])
+        else:
+            qs = [q["question"] for q in json.loads((Path(args.data) / "questions.json").read_text())]
+            print(json.dumps(measure_token_reduction(wf, qs, repeats=1), indent=2))
     elif args.cmd == "eval":
         questions = json.loads((Path(args.data) / "questions.json").read_text())
         print(json.dumps(evaluate(GraphRAG.load(store, settings), questions), indent=2))
